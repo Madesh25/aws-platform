@@ -1,0 +1,22 @@
+# Apply once after terraform apply:  kubectl apply -f gitops/root-app.yaml
+# It tells Argo CD to deploy every Application in gitops/apps/ ("app of apps").
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: REPLACE_WITH_REPO_URL
+    targetRevision: main
+    path: gitops/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

@@ -1,0 +1,7 @@
+# Copy to backend.hcl and fill in the bucket from the bootstrap output.
+# Use: terraform init -backend-config=backend.hcl
+bucket       = "YOUR-STATE-BUCKET"
+key          = "aws-platform/terraform.tfstate"
+region       = "eu-central-1"
+encrypt      = true
+use_lockfile = true
