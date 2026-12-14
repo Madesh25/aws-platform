@@ -1,0 +1,66 @@
+# Proves IAM roles for service accounts work: the pod has no AWS keys, yet it can
+# list ONE bucket. Check it with: kubectl -n demo logs deploy/s3-reader
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s3-reader
+  namespace: demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: s3-reader
+  template:
+    metadata:
+      labels:
+        app: s3-reader
+    spec:
+      serviceAccountName: s3-reader
+      # IRSA does not need the default API token: EKS injects its own projected AWS token.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: aws-cli
+          # Pin to an exact tag once you have chosen one.
+          image: amazon/aws-cli:latest
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "--- who am I ---"
+                aws sts get-caller-identity
+                echo "--- allowed: list the demo bucket ---"
+                aws s3 ls "s3://${BUCKET}/"
+                echo "--- denied: list all buckets (expected AccessDenied) ---"
+                aws s3 ls || true
+                sleep 60
+              done
+          env:
+            - name: HOME
+              value: /tmp
+          envFrom:
+            - configMapRef:
+                name: demo-config
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}

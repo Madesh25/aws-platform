@@ -1,0 +1,47 @@
+name: apply
+
+# Manual only. The "aws-lab" environment should require a reviewer, which is the approval gate.
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write # needed for GitHub to AWS OIDC
+  contents: read
+
+concurrency:
+  group: aws-platform
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    environment: aws-lab
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'eu-central-1' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: init
+        working-directory: terraform
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=aws-platform/terraform.tfstate" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: plan
+        working-directory: terraform
+        run: terraform plan -input=false -out=tfplan
+
+      - name: apply
+        working-directory: terraform
+        run: terraform apply -input=false tfplan

@@ -1,0 +1,10 @@
+region       = "eu-central-1"
+cluster_name = "portfolio-eks"
+
+# Lock the Kubernetes API to your own IP.
+cluster_endpoint_public_access_cidrs = ["203.0.113.7/32"]
+
+# If GitHub Actions creates the cluster, add yourself so you can run kubectl.
+# extra_admin_principal_arns = ["arn:aws:iam::123456789012:user/you"]
+
+# node_capacity_type = "ON_DEMAND"
