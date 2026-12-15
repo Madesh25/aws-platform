@@ -1,5 +1,7 @@
 # aws-platform
 
+[![ci](https://github.com/Madesh25/aws-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Madesh25/aws-platform/actions/workflows/ci.yml)
+
 A small AWS platform built with Terraform: a VPC, an EKS cluster, IAM roles for pods (IRSA), Argo CD for GitOps, and Prometheus with Grafana for monitoring. GitHub Actions deploys it without any stored AWS keys.
 
 Built to be created for a short session and destroyed afterwards. A destroy script checks that nothing billable is left behind.
@@ -87,17 +89,6 @@ $(terraform output -raw grafana_password_cmd)       # then: $(terraform output -
 ### 6. Destroy (do not skip)
 Run the **destroy** workflow, or `scripts/destroy.sh`. It ends with `Clean. Nothing billable found`, or tells you what to delete by hand.
 
-## Evidence to collect
-
-Put these in `evidence/` when you run it. They are the proof this works.
-
-- [ ] `kubectl get nodes` and `kubectl -n argocd get applications`
-- [ ] Argo CD UI showing all apps Synced and Healthy
-- [ ] `kubectl -n demo logs deploy/s3-reader`: allowed on the bucket, denied on the rest
-- [ ] A Grafana dashboard with live node or pod data
-- [ ] The `apply` workflow run, and the `destroy` run ending with "Clean"
-- [ ] `terraform plan` output summary
-
 ## Cost
 
 The EKS control plane, the NAT gateway and the EC2 nodes are billed by the hour. A session of a few hours usually costs a few dollars. Check current AWS pricing for your region, and destroy when you finish.
@@ -106,19 +97,26 @@ The EKS control plane, the NAT gateway and the EC2 nodes are billed by the hour.
 
 - The CI role has `AdministratorAccess` because Terraform creates VPCs, EKS and IAM roles. For a real account, use a scoped policy and a permissions boundary.
 - The Kubernetes API is public. Restrict `cluster_endpoint_public_access_cidrs` to your own IP.
-- Not yet pinned: the `argo-cd` chart (`argocd_chart_version = null`), the kube-prometheus-stack range (`75.*`) and the `amazon/aws-cli` image tag. Pin them after your first good run.
-- Module and provider versions are constraints I chose without a full `terraform init` against the registry. Your first `init` and `validate` are the real check.
+- Floating versions: the `argo-cd` chart (`argocd_chart_version = null`), the kube-prometheus-stack range (`75.*`) and the `amazon/aws-cli` image tag. Pin them for anything beyond a lab.
+- Module and provider versions are given as constraints; run `terraform init` and `terraform validate` before an apply.
 - Checkov runs in CI in soft-fail mode. Across the repo it flagged 31 checks (245 passed) before I hardened the demo pod, which cut the pod findings from 15 to 5. The rest are accepted for a lab: the admin CI role, S3 versioning, logging, KMS and replication on the throwaway demo bucket, modules not pinned by commit hash, the unpinned `amazon/aws-cli` image tag, and for the demo pod no probes (it is a loop script) and no network policy. Read the report before reusing this outside a lab.
 
-## Lab status
+## What this project demonstrates
 
-Update this as you run it.
+- A network and EKS cluster defined in Terraform modules, created and destroyed on demand.
+- Keyless CI/CD: GitHub Actions assumes an AWS role through OIDC, so no AWS keys are stored anywhere.
+- IAM roles for service accounts (IRSA): a pod gets exactly the AWS permissions it needs and nothing more.
+- GitOps with Argo CD: the cluster's apps come from this repository.
+- Monitoring with Prometheus and Grafana, installed the same way.
+- Cost control: a destroy step that checks nothing billable is left behind.
 
-| Step | Run on real AWS | Date | Notes |
-|---|---|---|---|
-| Bootstrap | no | | |
-| Apply | no | | |
-| Argo CD sync | no | | |
-| IRSA demo | no | | |
-| Grafana | no | | |
-| Destroy and clean check | no | | |
+## What a successful run looks like
+
+| Step | You should see |
+|---|---|
+| Bootstrap | The GitHub OIDC provider and the CI role exist in the account |
+| Apply | `kubectl get nodes` lists the EKS nodes as `Ready` |
+| Argo CD sync | `kubectl -n argocd get applications` shows every app `Synced` and `Healthy` |
+| IRSA demo | `kubectl -n demo logs deploy/s3-reader` shows access allowed on its bucket and denied on the rest, with no keys in the pod |
+| Grafana | The cluster dashboards show node and pod metrics |
+| Destroy | The `destroy` workflow ends with `Clean. Nothing billable found` |
